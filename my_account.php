@@ -146,7 +146,7 @@ page_nav();
                     <?php endif; ?>
                   </td>
                   <td>
-                    <?php if ($bk['Status'] !== 'cancelled'): ?>
+                    <?php if ($bk['Status'] !== 'cancelled' && !$isPast): ?>
                     <a href="cancel_booking.php?id=<?= (int)$bk['Booking_id'] ?>"
                        class="btn btn-sm btn-outline-danger">Cancel</a>
                     <?php endif; ?>

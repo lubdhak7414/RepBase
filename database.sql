@@ -141,8 +141,8 @@ INSERT INTO staff (Username, Password, Role) VALUES
     ('admin',        '$2y$12$Dn5Akp0rMV2eaJF5bxGBN.MN8WWDGZ39HJ.29.kiTinav6PxJrQBu', 'admin'),
     ('marcus.webb',  '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
     ('priya.sharma', '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
-    ('danny.ok',     '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
-    ('leila.nav',    '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer');
+    ('danny.okonkwo',    '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
+    ('leila.navarro',  '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer');
 
 -- Memberships
 INSERT INTO membership (Member_id, Plan_id, StartDate, EndDate, Active) VALUES

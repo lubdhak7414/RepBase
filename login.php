@@ -18,6 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $row = $stmt->fetch();
 
     if ($row && password_verify($pass, $row['Password'])) {
+        session_regenerate_id(true);
+        $_SESSION = [];
         $_SESSION['member_id']   = $row['Member_id'];
         $_SESSION['member_name'] = $row['Name'];
         header('Location: my_account.php');
@@ -37,6 +39,7 @@ page_nav();
     <div class="alert alert-danger"><?= e($error) ?></div>
   <?php endif; ?>
   <form method="post" class="card p-4 shadow-sm">
+    <?= csrf_field() ?>
     <div class="mb-3">
       <label class="form-label">Email</label>
       <input type="email" name="email" class="form-control" required autofocus>

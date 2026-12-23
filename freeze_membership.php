@@ -109,6 +109,7 @@ page_nav();
           </div>
         <?php else: ?>
           <form method="post">
+            <?= csrf_field() ?>
             <input type="hidden" name="request_freeze" value="1">
             <button type="submit" class="btn btn-warning">
               Request Membership Pause

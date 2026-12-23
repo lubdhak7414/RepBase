@@ -16,7 +16,7 @@ $monthlyRevenue = $db->query("
            COUNT(DISTINCT ms.Membership_id) AS new_memberships
     FROM payment p
     JOIN membership ms ON ms.Membership_id = p.Membership_id
-    GROUP BY yr, mo
+    GROUP BY yr, mo, month_label
     ORDER BY yr DESC, mo DESC
 ")->fetchAll();
 
@@ -34,7 +34,8 @@ $revenueByPlan = $db->query("
 
 // 3. Top 10 spending members
 $topSpenders = $db->query("
-    SELECT mem.Name, mem.Email, pl.Name AS PlanName,
+    SELECT mem.Name, mem.Email,
+           GROUP_CONCAT(DISTINCT pl.Name ORDER BY pl.Name SEPARATOR ', ') AS PlanName,
            SUM(p.Amount) AS total_spent
     FROM payment p
     JOIN membership ms ON ms.Membership_id = p.Membership_id

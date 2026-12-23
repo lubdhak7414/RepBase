@@ -38,9 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['approve_freeze'])) {
                     FrozenAt = CURDATE(),
                     UnfrozenAt = DATE_ADD(CURDATE(), INTERVAL 30 DAY),
                     DaysExtended = 30
-                WHERE Freeze_id = ?
+                WHERE Freeze_id = ? AND Status = 'pending'
             ");
             $upd->execute([$freezeId]);
+            if ($upd->rowCount() !== 1) {
+                throw new RuntimeException('Already processed');
+            }
 
             // Extend the membership end date by 30 days
             $ext = $db->prepare("UPDATE membership SET EndDate = DATE_ADD(EndDate, INTERVAL 30 DAY) WHERE Membership_id = ?");
@@ -92,7 +95,12 @@ if ($search !== '') {
                ms.Membership_id, ms.Active AS MsActive, ms.EndDate,
                p.Name AS PlanName
         FROM member m
-        LEFT JOIN membership ms ON ms.Member_id = m.Member_id AND ms.Active = 1
+        LEFT JOIN membership ms ON ms.Membership_id = (
+            SELECT Membership_id FROM membership
+            WHERE Member_id = m.Member_id
+            ORDER BY Active DESC, EndDate DESC, Membership_id DESC
+            LIMIT 1
+        )
         LEFT JOIN plan p ON p.Plan_id = ms.Plan_id
         WHERE m.Name LIKE ? OR m.Email LIKE ?
         ORDER BY m.Member_id ASC
@@ -104,7 +112,12 @@ if ($search !== '') {
                ms.Membership_id, ms.Active AS MsActive, ms.EndDate,
                p.Name AS PlanName
         FROM member m
-        LEFT JOIN membership ms ON ms.Member_id = m.Member_id AND ms.Active = 1
+        LEFT JOIN membership ms ON ms.Membership_id = (
+            SELECT Membership_id FROM membership
+            WHERE Member_id = m.Member_id
+            ORDER BY Active DESC, EndDate DESC, Membership_id DESC
+            LIMIT 1
+        )
         LEFT JOIN plan p ON p.Plan_id = ms.Plan_id
         ORDER BY m.Member_id ASC
     ");
@@ -174,11 +187,13 @@ page_nav();
               <td><?= e(date('M j, Y', strtotime($fr['RequestedAt']))) ?></td>
               <td class="d-flex gap-1">
                 <form method="post" class="d-inline">
+                  <?= csrf_field() ?>
                   <input type="hidden" name="approve_freeze" value="1">
                   <input type="hidden" name="freeze_id" value="<?= (int)$fr['Freeze_id'] ?>">
                   <button class="btn btn-sm btn-success" type="submit">Approve (+30 days)</button>
                 </form>
                 <form method="post" class="d-inline">
+                  <?= csrf_field() ?>
                   <input type="hidden" name="reject_freeze" value="1">
                   <input type="hidden" name="freeze_id" value="<?= (int)$fr['Freeze_id'] ?>">
                   <button class="btn btn-sm btn-outline-danger" type="submit">Reject</button>
@@ -211,6 +226,7 @@ page_nav();
     <div class="card-header fw-bold">Edit Member #<?= (int)$editMember['Member_id'] ?></div>
     <div class="card-body">
       <form method="post">
+        <?= csrf_field() ?>
         <input type="hidden" name="edit_member" value="1">
         <input type="hidden" name="member_id" value="<?= (int)$editMember['Member_id'] ?>">
         <div class="mb-3">
@@ -256,7 +272,7 @@ page_nav();
           <td><?= e($m['JoinDate']) ?></td>
           <td>
             <?php if ($m['PlanName']): ?>
-              <span class="badge bg-success"><?= e($m['PlanName']) ?></span>
+              <span class="badge <?= $m['MsActive'] ? 'bg-success' : 'bg-secondary' ?>"><?= e($m['PlanName']) ?><?= $m['MsActive'] ? '' : ' (inactive)' ?></span>
             <?php else: ?>
               <span class="text-muted">None</span>
             <?php endif; ?>
@@ -268,6 +284,7 @@ page_nav();
             <?php if ($m['Membership_id']): ?>
               <?php if ($m['MsActive']): ?>
               <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="toggle_membership" value="1">
                 <input type="hidden" name="membership_id" value="<?= (int)$m['Membership_id'] ?>">
                 <input type="hidden" name="new_active" value="0">
@@ -275,6 +292,7 @@ page_nav();
               </form>
               <?php else: ?>
               <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="toggle_membership" value="1">
                 <input type="hidden" name="membership_id" value="<?= (int)$m['Membership_id'] ?>">
                 <input type="hidden" name="new_active" value="1">

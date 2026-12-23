@@ -86,6 +86,7 @@ page_nav();
     <div class="card-header fw-bold"><?= $editClass ? 'Edit Class' : 'Add New Class' ?></div>
     <div class="card-body">
       <form method="post">
+        <?= csrf_field() ?>
         <?php if ($editClass): ?>
           <input type="hidden" name="edit_class" value="1">
           <input type="hidden" name="class_id" value="<?= (int)$editClass['Class_id'] ?>">
@@ -175,6 +176,7 @@ page_nav();
                class="btn btn-sm btn-outline-primary">Edit</a>
             <form method="post" class="d-inline"
                   onsubmit="return confirm('Delete this class and all its bookings?')">
+              <?= csrf_field() ?>
               <input type="hidden" name="delete_class" value="1">
               <input type="hidden" name="class_id" value="<?= (int)$cl['Class_id'] ?>">
               <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>

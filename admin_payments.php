@@ -18,7 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['record_payment'])) {
     $stmt->execute([$member_id]);
     $ms = $stmt->fetch();
 
-    if ($ms) {
+    if (!is_numeric($amount) || (float)$amount <= 0) {
+        flash_set('error', 'Enter an amount greater than zero.');
+    } elseif ($ms) {
         $membership_id = (int)$ms['Membership_id'];
         try {
             $db->beginTransaction();
@@ -74,6 +76,7 @@ page_nav();
     <div class="card-header fw-bold">Record Payment</div>
     <div class="card-body">
       <form method="post">
+        <?= csrf_field() ?>
         <input type="hidden" name="record_payment" value="1">
         <div class="mb-3">
           <label class="form-label">Member</label>

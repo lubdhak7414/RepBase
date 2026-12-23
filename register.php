@@ -48,6 +48,7 @@ page_nav();
     <div class="alert alert-danger"><?= e($error) ?></div>
   <?php endif; ?>
   <form method="post" class="card p-4 shadow-sm">
+    <?= csrf_field() ?>
     <div class="mb-3">
       <label class="form-label">Full Name</label>
       <input type="text" name="name" class="form-control" required>
