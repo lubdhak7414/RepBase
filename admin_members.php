@@ -45,12 +45,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['approve_freeze'])) {
                 throw new RuntimeException('Already processed');
             }
 
+            // The member may have changed plan since asking
+            $cur = $db->prepare("SELECT Active FROM membership WHERE Membership_id = ? FOR UPDATE");
+            $cur->execute([$msid]);
+            if (!$cur->fetchColumn()) {
+                throw new DomainException('inactive');
+            }
+
             // Extend the membership end date by 30 days
             $ext = $db->prepare("UPDATE membership SET EndDate = DATE_ADD(EndDate, INTERVAL 30 DAY) WHERE Membership_id = ?");
             $ext->execute([$msid]);
 
             $db->commit();
             flash_set('success', 'Freeze approved — membership end date extended by 30 days.');
+        } catch (DomainException $e) {
+            $db->rollBack();
+            flash_set('error', 'This membership has been replaced or deactivated, so it cannot be extended. Reject the request.');
         } catch (\Exception $e) {
             $db->rollBack();
             flash_set('error', 'Could not process freeze approval.');

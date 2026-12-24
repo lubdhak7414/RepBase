@@ -31,7 +31,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Invalid plan selected.';
     } elseif (!in_array($method, ['card', 'cash', 'bank_transfer'], true)) {
         $error = 'Invalid payment method.';
+    } elseif (!is_string($_POST['pay_token'] ?? null)
+        || !hash_equals($_SESSION['pay_token'] ?? '', $_POST['pay_token'])
+        || empty($_SESSION['pay_token'])) {
+        // The session is locked per request, so a second submit finds the token used
+        flash_set('warning', 'That payment form was already submitted. Check your payment history before paying again.');
+        header('Location: my_account.php');
+        exit;
     } else {
+        unset($_SESSION['pay_token']);
         try {
             $db->beginTransaction();
             // Deactivate existing memberships
@@ -60,6 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$_SESSION['pay_token'] ??= bin2hex(random_bytes(16));
+
 page_head('Change Membership');
 page_nav();
 ?>
@@ -77,8 +87,10 @@ page_nav();
     <div class="alert alert-danger"><?= e($error) ?></div>
   <?php endif; ?>
 
-  <form method="post" class="card p-4 shadow-sm">
+  <form method="post" class="card p-4 shadow-sm"
+        onsubmit="this.querySelector('[type=submit]').disabled = true">
     <?= csrf_field() ?>
+    <input type="hidden" name="pay_token" value="<?= e($_SESSION['pay_token']) ?>">
     <div class="mb-3">
       <label class="form-label">Select Plan</label>
       <div class="row g-3">

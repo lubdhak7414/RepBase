@@ -13,7 +13,7 @@ $stmt = $db->prepare("
     SELECT ms.*, p.Name AS PlanName
     FROM membership ms
     JOIN plan p ON p.Plan_id = ms.Plan_id
-    WHERE ms.Member_id = ? AND ms.Active = 1
+    WHERE ms.Member_id = ? AND ms.Active = 1 AND ms.EndDate >= CURDATE()
     ORDER BY ms.EndDate DESC
     LIMIT 1
 ");
