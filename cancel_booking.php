@@ -54,24 +54,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $db->prepare("UPDATE booking SET Status = 'cancelled' WHERE Booking_id = ?");
         $stmt->execute([$bookingId]);
 
-        // Promote oldest waitlisted booking if a spot is now free
-        $stmt = $db->prepare("SELECT COUNT(*) FROM booking WHERE Class_id = ? AND Status = 'booked'");
-        $stmt->execute([$classId]);
-        if ($status === 'booked' && (int)$stmt->fetchColumn() < (int)$class['Capacity']) {
-            $stmt = $db->prepare("
-                SELECT Booking_id FROM booking
-                WHERE Class_id = ? AND Status = 'waitlisted'
-                ORDER BY BookedAt ASC
-                LIMIT 1
-            ");
-            $stmt->execute([$classId]);
-            $waitlist = $stmt->fetch();
-
-            if ($waitlist) {
-                $wid = (int)$waitlist['Booking_id'];
-                $upd = $db->prepare("UPDATE booking SET Status = 'booked' WHERE Booking_id = ?");
-                $upd->execute([$wid]);
-            }
+        // Fill the freed spot from the waitlist
+        if ($status === 'booked') {
+            promote_waitlist($db, $classId);
         }
 
         $db->commit();

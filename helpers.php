@@ -95,7 +95,7 @@ function book_spot(PDO $db, int $classId, int $memberId): array
     try {
         $db->beginTransaction();
 
-        $stmt = $db->prepare("SELECT Capacity, StartsAt <= NOW() AS Started FROM class WHERE Class_id = ? FOR UPDATE");
+        $stmt = $db->prepare("SELECT Capacity, StartsAt, StartsAt <= NOW() AS Started FROM class WHERE Class_id = ? FOR UPDATE");
         $stmt->execute([$classId]);
         $class = $stmt->fetch();
 
@@ -110,6 +110,10 @@ function book_spot(PDO $db, int $classId, int $memberId): array
         if ($existing && $existing['Status'] !== 'cancelled') {
             $db->rollBack();
             return ['error', 'You already have a booking for this class.'];
+        }
+        if (!has_membership_on($db, $memberId, $class['StartsAt'])) {
+            $db->rollBack();
+            return ['error', 'You need a membership that is still valid on the class date. Change or renew your plan first.'];
         }
 
         $stmt = $db->prepare("SELECT COUNT(*) FROM booking WHERE Class_id = ? AND Status = 'booked'");
@@ -130,6 +134,48 @@ function book_spot(PDO $db, int $classId, int $memberId): array
     } catch (\Exception $e) {
         $db->rollBack();
         return ['error', 'Booking failed. Please try again.'];
+    }
+}
+
+/**
+ * True if the member has an active membership that has not ended by the class date.
+ */
+function has_membership_on(PDO $db, int $memberId, string $classStartsAt): bool
+{
+    $stmt = $db->prepare("SELECT 1 FROM membership WHERE Member_id = ? AND Active = 1 AND EndDate >= DATE(?) LIMIT 1");
+    $stmt->execute([$memberId, $classStartsAt]);
+    return (bool)$stmt->fetchColumn();
+}
+
+/**
+ * Move the oldest waitlisted members into free places. Call inside a
+ * transaction that holds the lock on the class row.
+ */
+function promote_waitlist(PDO $db, int $classId): void
+{
+    $stmt = $db->prepare("SELECT Capacity, StartsAt FROM class WHERE Class_id = ? AND StartsAt > NOW()");
+    $stmt->execute([$classId]);
+    $class = $stmt->fetch();
+    if (!$class) {
+        return;
+    }
+
+    $stmt = $db->prepare("SELECT COUNT(*) FROM booking WHERE Class_id = ? AND Status = 'booked'");
+    $stmt->execute([$classId]);
+    $free = (int)$class['Capacity'] - (int)$stmt->fetchColumn();
+
+    $stmt = $db->prepare("SELECT Booking_id, Member_id FROM booking WHERE Class_id = ? AND Status = 'waitlisted' ORDER BY BookedAt, Booking_id");
+    $stmt->execute([$classId]);
+    $promote = $db->prepare("UPDATE booking SET Status = 'booked' WHERE Booking_id = ?");
+    foreach ($stmt->fetchAll() as $waiting) {
+        if ($free <= 0) {
+            break;
+        }
+        // Members whose membership has lapsed keep their place in the queue
+        if (has_membership_on($db, (int)$waiting['Member_id'], $class['StartsAt'])) {
+            $promote->execute([$waiting['Booking_id']]);
+            $free--;
+        }
     }
 }
 

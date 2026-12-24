@@ -44,6 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+if (!$existing && $remaining > 0) {
+    header('Location: book_class.php?id=' . $classId);
+    exit;
+}
+
 page_head('Join Waitlist');
 page_nav();
 ?>

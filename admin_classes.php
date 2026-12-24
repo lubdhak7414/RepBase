@@ -29,8 +29,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_class'])) {
     $starts   = $_POST['starts_at'];
     $capacity = (int)$_POST['capacity'];
     $room     = $_POST['room'];
+    $db->beginTransaction();
+    $lock = $db->prepare("SELECT Class_id FROM class WHERE Class_id = ? FOR UPDATE");
+    $lock->execute([$id]);
+    $lock->fetchAll();
     $stmt = $db->prepare("UPDATE class SET Title = ?, Trainer_id = ?, StartsAt = ?, Capacity = ?, Room = ? WHERE Class_id = ?");
     $stmt->execute([$title, $trainer, $starts, $capacity, $room, $id]);
+    // A raised capacity goes to the people already waiting
+    promote_waitlist($db, $id);
+    $db->commit();
     flash_set('success', 'Class updated.');
     header('Location: admin_classes.php');
     exit;
