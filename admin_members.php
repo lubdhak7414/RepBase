@@ -88,9 +88,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_member'])) {
     $name  = $_POST['name'];
     $email = $_POST['email'];
     $phone = $_POST['phone'];
-    $stmt = $db->prepare("UPDATE member SET Name = ?, Email = ?, Phone = ? WHERE Member_id = ?");
-    $stmt->execute([$name, $email, $phone, $id]);
-    flash_set('success', 'Member details updated.');
+    try {
+        $stmt = $db->prepare("UPDATE member SET Name = ?, Email = ?, Phone = ? WHERE Member_id = ?");
+        $stmt->execute([$name, $email, $phone, $id]);
+        flash_set('success', 'Member details updated.');
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '23000') {
+            throw $e;
+        }
+        flash_set('error', 'Another member already uses that email address.');
+    }
     header('Location: admin_members.php');
     exit;
 }

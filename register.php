@@ -17,6 +17,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$name || !$email || !$pass) {
         $error = 'Name, email and password are required.';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'Enter a valid email address.';
+    } elseif (strlen($pass) < 6) {
+        $error = 'Password must be at least 6 characters.';
     } else {
         $hashed = password_hash($pass, PASSWORD_BCRYPT);
         $db = db();

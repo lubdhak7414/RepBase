@@ -14,9 +14,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_class'])) {
     $starts   = $_POST['starts_at'];
     $capacity = (int)$_POST['capacity'];
     $room     = $_POST['room'];
-    $stmt = $db->prepare("INSERT INTO class (Title, Trainer_id, StartsAt, Capacity, Room) VALUES (?, ?, ?, ?, ?)");
-    $stmt->execute([$title, $trainer, $starts, $capacity, $room]);
-    flash_set('success', 'Class added successfully.');
+    if ($capacity < 1) {
+        flash_set('error', 'Capacity must be at least 1.');
+        header('Location: admin_classes.php');
+        exit;
+    }
+    try {
+        $stmt = $db->prepare("INSERT INTO class (Title, Trainer_id, StartsAt, Capacity, Room) VALUES (?, ?, ?, ?, ?)");
+        $stmt->execute([$title, $trainer, $starts, $capacity, $room]);
+        flash_set('success', 'Class added successfully.');
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '23000') {
+            throw $e;
+        }
+        flash_set('error', 'Please choose a valid trainer.');
+    }
     header('Location: admin_classes.php');
     exit;
 }
@@ -29,16 +41,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_class'])) {
     $starts   = $_POST['starts_at'];
     $capacity = (int)$_POST['capacity'];
     $room     = $_POST['room'];
-    $db->beginTransaction();
-    $lock = $db->prepare("SELECT Class_id FROM class WHERE Class_id = ? FOR UPDATE");
-    $lock->execute([$id]);
-    $lock->fetchAll();
-    $stmt = $db->prepare("UPDATE class SET Title = ?, Trainer_id = ?, StartsAt = ?, Capacity = ?, Room = ? WHERE Class_id = ?");
-    $stmt->execute([$title, $trainer, $starts, $capacity, $room, $id]);
-    // A raised capacity goes to the people already waiting
-    promote_waitlist($db, $id);
-    $db->commit();
-    flash_set('success', 'Class updated.');
+    if ($capacity < 1) {
+        flash_set('error', 'Capacity must be at least 1.');
+        header('Location: admin_classes.php');
+        exit;
+    }
+    try {
+        $db->beginTransaction();
+        $lock = $db->prepare("SELECT Class_id FROM class WHERE Class_id = ? FOR UPDATE");
+        $lock->execute([$id]);
+        $lock->fetchAll();
+        $stmt = $db->prepare("UPDATE class SET Title = ?, Trainer_id = ?, StartsAt = ?, Capacity = ?, Room = ? WHERE Class_id = ?");
+        $stmt->execute([$title, $trainer, $starts, $capacity, $room, $id]);
+        // A raised capacity goes to the people already waiting
+        promote_waitlist($db, $id);
+        $db->commit();
+        flash_set('success', 'Class updated.');
+    } catch (PDOException $e) {
+        $db->rollBack();
+        if ($e->getCode() !== '23000') {
+            throw $e;
+        }
+        flash_set('error', 'Please choose a valid trainer.');
+    }
     header('Location: admin_classes.php');
     exit;
 }

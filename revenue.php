@@ -101,13 +101,13 @@ page_nav();
           <div class="text-muted small mb-1">Month-over-Month</div>
           <?php
           $momCls = $momDiff >= 0 ? 'text-success' : 'text-danger';
-          $momSign = $momDiff >= 0 ? '+' : '';
+          $momSign = $momDiff >= 0 ? '+' : '-';
           ?>
           <div class="fs-3 fw-bold <?= $momCls ?>">
             <?= $momSign ?>$<?= number_format(abs($momDiff), 2) ?>
           </div>
           <?php if ($momPct !== null): ?>
-          <div class="text-muted small"><?= $momSign ?><?= $momPct ?>%</div>
+          <div class="text-muted small"><?= $momDiff >= 0 ? '+' : '' ?><?= $momPct ?>%</div>
           <?php else: ?>
           <div class="text-muted small">No prior data</div>
           <?php endif; ?>
