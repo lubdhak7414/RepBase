@@ -21,8 +21,29 @@ function e(mixed $v): string
 function session_start_safe(): void
 {
     if (session_status() === PHP_SESSION_NONE) {
+        session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
+        ini_set('session.use_strict_mode', '1');
         session_start();
+
+        // Every page starts its session here, so every POST is checked once.
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+            $sent = $_POST['csrf'] ?? '';
+            if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
+                http_response_code(403);
+                exit('Your form expired. Go back, reload the page and try again.');
+            }
+        }
     }
+}
+
+function csrf_token(): string
+{
+    return $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . csrf_token() . '">';
 }
 
 /**
@@ -59,6 +80,121 @@ function require_staff(array|string $roles = ['admin', 'trainer']): array
         'name' => $_SESSION['staff_username'] ?? 'Staff',
         'role' => $_SESSION['staff_role'],
     ];
+}
+
+// -------------------------------------------------------
+// Bookings
+// -------------------------------------------------------
+
+/**
+ * Book a class, or join its waitlist when full. Locks the class row so two
+ * requests cannot take the last spot. Returns [flash type, message].
+ */
+function book_spot(PDO $db, int $classId, int $memberId): array
+{
+    try {
+        $db->beginTransaction();
+
+        $stmt = $db->prepare("SELECT Capacity, StartsAt, StartsAt <= NOW() AS Started FROM class WHERE Class_id = ? FOR UPDATE");
+        $stmt->execute([$classId]);
+        $class = $stmt->fetch();
+
+        $stmt = $db->prepare("SELECT Booking_id, Status FROM booking WHERE Class_id = ? AND Member_id = ?");
+        $stmt->execute([$classId, $memberId]);
+        $existing = $stmt->fetch();
+
+        if (!$class || $class['Started']) {
+            $db->rollBack();
+            return ['error', 'This class is no longer open for booking.'];
+        }
+        if ($existing && $existing['Status'] !== 'cancelled') {
+            $db->rollBack();
+            return ['error', 'You already have a booking for this class.'];
+        }
+        if (!has_membership_on($db, $memberId, $class['StartsAt'])) {
+            $db->rollBack();
+            return ['error', 'You need a membership that is still valid on the class date. Change or renew your plan first.'];
+        }
+
+        $stmt = $db->prepare("SELECT COUNT(*) FROM booking WHERE Class_id = ? AND Status = 'booked'");
+        $stmt->execute([$classId]);
+        $status = (int)$stmt->fetchColumn() < (int)$class['Capacity'] ? 'booked' : 'waitlisted';
+
+        if ($existing) {
+            // One row per member and class, so a cancelled booking is reused.
+            $stmt = $db->prepare("UPDATE booking SET Status = ?, BookedAt = NOW() WHERE Booking_id = ?");
+            $stmt->execute([$status, $existing['Booking_id']]);
+        } else {
+            $stmt = $db->prepare("INSERT INTO booking (Class_id, Member_id, BookedAt, Status) VALUES (?, ?, NOW(), ?)");
+            $stmt->execute([$classId, $memberId, $status]);
+        }
+        $db->commit();
+
+        return ['success', $status === 'booked' ? 'Class booked successfully!' : 'Class is full — added to waitlist.'];
+    } catch (\Exception $e) {
+        $db->rollBack();
+        return ['error', 'Booking failed. Please try again.'];
+    }
+}
+
+/**
+ * True if the member has an active membership that has not ended by the class date.
+ */
+function has_membership_on(PDO $db, int $memberId, string $classStartsAt): bool
+{
+    $stmt = $db->prepare("SELECT 1 FROM membership WHERE Member_id = ? AND Active = 1 AND EndDate >= DATE(?) LIMIT 1");
+    $stmt->execute([$memberId, $classStartsAt]);
+    return (bool)$stmt->fetchColumn();
+}
+
+/**
+ * Move the oldest waitlisted members into free places. Call inside a
+ * transaction that holds the lock on the class row.
+ */
+function promote_waitlist(PDO $db, int $classId): void
+{
+    $stmt = $db->prepare("SELECT Capacity, StartsAt FROM class WHERE Class_id = ? AND StartsAt > NOW()");
+    $stmt->execute([$classId]);
+    $class = $stmt->fetch();
+    if (!$class) {
+        return;
+    }
+
+    $stmt = $db->prepare("SELECT COUNT(*) FROM booking WHERE Class_id = ? AND Status = 'booked'");
+    $stmt->execute([$classId]);
+    $free = (int)$class['Capacity'] - (int)$stmt->fetchColumn();
+
+    $stmt = $db->prepare("SELECT Booking_id, Member_id FROM booking WHERE Class_id = ? AND Status = 'waitlisted' ORDER BY BookedAt, Booking_id");
+    $stmt->execute([$classId]);
+    $promote = $db->prepare("UPDATE booking SET Status = 'booked' WHERE Booking_id = ?");
+    foreach ($stmt->fetchAll() as $waiting) {
+        if ($free <= 0) {
+            break;
+        }
+        // Members whose membership has lapsed keep their place in the queue
+        if (has_membership_on($db, (int)$waiting['Member_id'], $class['StartsAt'])) {
+            $promote->execute([$waiting['Booking_id']]);
+            $free--;
+        }
+    }
+}
+
+/**
+ * Amount due for a plan's whole term (the annual plan is 12 monthly prices).
+ */
+function plan_total(array $plan): float
+{
+    return round((float)$plan['PriceMonthly'] * max(1, (int)round((int)$plan['DurationDays'] / 30)), 2);
+}
+
+/**
+ * Trainer_id for a trainer's staff username (e.g. "marcus.webb"), or 0.
+ */
+function trainer_id_for(PDO $db, string $username): int
+{
+    $stmt = $db->prepare("SELECT Trainer_id FROM trainer WHERE LOWER(REPLACE(Name, ' ', '.')) = LOWER(?) LIMIT 1");
+    $stmt->execute([$username]);
+    return (int)$stmt->fetchColumn();
 }
 
 // -------------------------------------------------------

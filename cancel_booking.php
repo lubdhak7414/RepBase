@@ -34,26 +34,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $db->beginTransaction();
 
+        // Lock the class, then re-read the booking so a repeated request cannot promote twice
+        $stmt = $db->prepare("SELECT Capacity, StartsAt <= NOW() AS Started FROM class WHERE Class_id = ? FOR UPDATE");
+        $stmt->execute([$classId]);
+        $class = $stmt->fetch();
+
+        $stmt = $db->prepare("SELECT Status FROM booking WHERE Booking_id = ? FOR UPDATE");
+        $stmt->execute([$bookingId]);
+        $status = $stmt->fetchColumn();
+
+        if (!$class || $class['Started'] || $status === 'cancelled') {
+            $db->rollBack();
+            flash_set('error', 'This booking can no longer be cancelled.');
+            header('Location: my_account.php');
+            exit;
+        }
+
         // Cancel the booking
         $stmt = $db->prepare("UPDATE booking SET Status = 'cancelled' WHERE Booking_id = ?");
         $stmt->execute([$bookingId]);
 
-        // Promote oldest waitlisted booking for this class if the cancelled one was 'booked'
-        if ($booking['Status'] === 'booked') {
-            $stmt = $db->prepare("
-                SELECT Booking_id FROM booking
-                WHERE Class_id = ? AND Status = 'waitlisted'
-                ORDER BY BookedAt ASC
-                LIMIT 1
-            ");
-            $stmt->execute([$classId]);
-            $waitlist = $stmt->fetch();
-
-            if ($waitlist) {
-                $wid = (int)$waitlist['Booking_id'];
-                $upd = $db->prepare("UPDATE booking SET Status = 'booked' WHERE Booking_id = ?");
-                $upd->execute([$wid]);
-            }
+        // Fill the freed spot from the waitlist
+        if ($status === 'booked') {
+            promote_waitlist($db, $classId);
         }
 
         $db->commit();
@@ -87,6 +90,7 @@ page_nav();
     </div>
   </div>
   <form method="post">
+    <?= csrf_field() ?>
     <input type="hidden" name="booking_id" value="<?= (int)$booking['Booking_id'] ?>">
     <button type="submit" class="btn btn-danger">Yes, Cancel Booking</button>
     <a href="my_account.php" class="btn btn-outline-secondary ms-2">Keep It</a>

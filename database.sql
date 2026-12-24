@@ -141,8 +141,8 @@ INSERT INTO staff (Username, Password, Role) VALUES
     ('admin',        '$2y$12$Dn5Akp0rMV2eaJF5bxGBN.MN8WWDGZ39HJ.29.kiTinav6PxJrQBu', 'admin'),
     ('marcus.webb',  '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
     ('priya.sharma', '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
-    ('danny.ok',     '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
-    ('leila.nav',    '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer');
+    ('danny.okonkwo',    '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer'),
+    ('leila.navarro',  '$2y$12$Jh2Cy0idZn7H3cmcaDN1ne6UdWnZ5iibaaN/7hL1EbQJaGGVRpr/i', 'trainer');
 
 -- Memberships
 INSERT INTO membership (Member_id, Plan_id, StartDate, EndDate, Active) VALUES
@@ -156,7 +156,7 @@ INSERT INTO membership (Member_id, Plan_id, StartDate, EndDate, Active) VALUES
     (4, 4, '2024-03-10', '2025-03-09', 1),
     (5, 1, '2024-04-01', '2024-05-01', 1);
 
--- Classes (mix of past and upcoming relative to mid-2024)
+-- Classes (past and upcoming; dates are moved to today at the end of this file)
 INSERT INTO class (Title, Trainer_id, StartsAt, Capacity, Room) VALUES
     ('Morning Strength',       1, '2024-05-06 07:00:00', 15, 'Studio A'),
     ('Lunchtime HIIT',         3, '2024-05-06 12:30:00', 20, 'Studio B'),
@@ -248,3 +248,18 @@ INSERT INTO class_rating (Class_id, Member_id, Stars, Comment, CreatedAt) VALUES
     (1, 1, 5, 'Excellent session, Marcus really pushed us hard!', '2024-05-06 09:00:00'),
     (1, 2, 4, 'Great class, good energy in the room.', '2024-05-06 09:30:00'),
     (2, 1, 4, 'Fast-paced HIIT, loved it.', '2024-05-06 14:00:00');
+
+-- -------------------------------------------------------
+-- Move the sample dates so they are current on the day of setup
+-- -------------------------------------------------------
+SET @class_shift  = DATEDIFF(CURDATE(), '2024-05-08');
+SET @member_shift = DATEDIFF(CURDATE(), '2024-04-20');
+
+UPDATE class        SET StartsAt    = StartsAt    + INTERVAL @class_shift DAY;
+UPDATE booking      SET BookedAt    = BookedAt    + INTERVAL @class_shift DAY;
+UPDATE attendance   SET CheckedInAt = CheckedInAt + INTERVAL @class_shift DAY;
+UPDATE class_rating SET CreatedAt   = CreatedAt   + INTERVAL @class_shift DAY;
+UPDATE member       SET JoinDate    = JoinDate    + INTERVAL @member_shift DAY;
+UPDATE membership   SET StartDate   = StartDate   + INTERVAL @member_shift DAY,
+                        EndDate     = EndDate     + INTERVAL @member_shift DAY;
+UPDATE payment      SET PaidAt      = PaidAt      + INTERVAL @member_shift DAY;

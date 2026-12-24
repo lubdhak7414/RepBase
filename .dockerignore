@@ -1,0 +1,7 @@
+.git
+.env*
+database.sql
+docker-compose.yml
+Dockerfile
+.dockerignore
+README.md

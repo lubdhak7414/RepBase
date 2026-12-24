@@ -13,7 +13,7 @@ $stmt = $db->prepare("
     SELECT ms.*, p.Name AS PlanName
     FROM membership ms
     JOIN plan p ON p.Plan_id = ms.Plan_id
-    WHERE ms.Member_id = ? AND ms.Active = 1
+    WHERE ms.Member_id = ? AND ms.Active = 1 AND ms.EndDate >= CURDATE()
     ORDER BY ms.EndDate DESC
     LIMIT 1
 ");
@@ -109,6 +109,7 @@ page_nav();
           </div>
         <?php else: ?>
           <form method="post">
+            <?= csrf_field() ?>
             <input type="hidden" name="request_freeze" value="1">
             <button type="submit" class="btn btn-warning">
               Request Membership Pause

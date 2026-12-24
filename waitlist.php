@@ -28,7 +28,7 @@ if (!$class) {
     exit;
 }
 
-$stmt = $db->prepare("SELECT Status FROM booking WHERE Class_id = ? AND Member_id = ?");
+$stmt = $db->prepare("SELECT Status FROM booking WHERE Class_id = ? AND Member_id = ? AND Status <> 'cancelled'");
 $stmt->execute([$classId, $mid]);
 $existing = $stmt->fetch();
 
@@ -38,19 +38,14 @@ $bookedCount = (int)$stmt->fetchColumn();
 $remaining = (int)$class['Capacity'] - $bookedCount;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if ($existing) {
-        flash_set('error', 'You already have a booking for this class (status: ' . $existing['Status'] . ').');
-    } elseif ($remaining > 0) {
-        // Class opened up — book directly
-        $ins = $db->prepare("INSERT INTO booking (Class_id, Member_id, BookedAt, Status) VALUES (?, ?, NOW(), 'booked')");
-        $ins->execute([$classId, $mid]);
-        flash_set('success', 'A spot opened up — you have been booked!');
-    } else {
-        $ins = $db->prepare("INSERT INTO booking (Class_id, Member_id, BookedAt, Status) VALUES (?, ?, NOW(), 'waitlisted')");
-        $ins->execute([$classId, $mid]);
-        flash_set('success', 'Added to waitlist. You will be promoted if a spot opens.');
-    }
+    [$type, $msg] = book_spot($db, $classId, $mid);
+    flash_set($type, $msg);
     header('Location: my_account.php');
+    exit;
+}
+
+if (!$existing && $remaining > 0) {
+    header('Location: book_class.php?id=' . $classId);
     exit;
 }
 
@@ -74,6 +69,7 @@ page_nav();
   <?php else: ?>
     <p>This class is currently full. Join the waitlist to be automatically promoted if someone cancels.</p>
     <form method="post">
+      <?= csrf_field() ?>
       <button type="submit" class="btn btn-warning">Join Waitlist</button>
       <a href="index.php" class="btn btn-outline-secondary ms-2">Back</a>
     </form>

@@ -17,6 +17,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$name || !$email || !$pass) {
         $error = 'Name, email and password are required.';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'Enter a valid email address.';
+    } elseif (strlen($pass) < 6) {
+        $error = 'Password must be at least 6 characters.';
     } else {
         $hashed = password_hash($pass, PASSWORD_BCRYPT);
         $db = db();
@@ -48,6 +52,7 @@ page_nav();
     <div class="alert alert-danger"><?= e($error) ?></div>
   <?php endif; ?>
   <form method="post" class="card p-4 shadow-sm">
+    <?= csrf_field() ?>
     <div class="mb-3">
       <label class="form-label">Full Name</label>
       <input type="text" name="name" class="form-control" required>

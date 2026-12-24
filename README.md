@@ -29,7 +29,7 @@ php -S localhost:8080
 
 | Role | Login | Password |
 |------|-------|----------|
-| Member | alice@gym.local (email field) | member123 |
+| Member | alice@example.com (email field) | member123 |
 | Admin | admin | admin123 |
 | Trainer | marcus.webb | trainer123 |
 

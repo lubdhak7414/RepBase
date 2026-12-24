@@ -6,14 +6,23 @@ require_once __DIR__ . '/helpers.php';
 
 $staff   = require_staff(['admin', 'trainer']);
 $db      = db();
-$classId = (int)($_GET['class_id'] ?? $_POST['class_id'] ?? 0);
+$classId = (int)($_POST['class_id'] ?? $_GET['class_id'] ?? 0);
 
-// Get list of classes for the dropdown (no user input — safe without params)
-$allClasses = $db->query("
+// Trainers only see and check in their own classes; admins see all
+$ownTrainerId = $staff['role'] === 'trainer' ? trainer_id_for($db, $staff['name']) : null;
+
+$stmt = $db->prepare("
     SELECT c.Class_id, c.Title, c.StartsAt, t.Name AS TrainerName
     FROM class c JOIN trainer t ON t.Trainer_id = c.Trainer_id
+    WHERE ? IS NULL OR c.Trainer_id = ?
     ORDER BY c.StartsAt DESC
-")->fetchAll();
+");
+$stmt->execute([$ownTrainerId, $ownTrainerId]);
+$allClasses = $stmt->fetchAll();
+
+if ($classId && !in_array($classId, array_map('intval', array_column($allClasses, 'Class_id')), true)) {
+    $classId = 0;
+}
 
 $classInfo = null;
 $bookings  = [];
@@ -45,13 +54,16 @@ if ($classId) {
 // Handle check-in POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkin_member_id'])) {
     $checkMid = (int)$_POST['checkin_member_id'];
-    $cid      = (int)$_POST['class_id'];
 
-    $ins = $db->prepare("INSERT IGNORE INTO attendance (Class_id, Member_id, CheckedInAt) VALUES (?, ?, NOW())");
-    $ins->execute([$cid, $checkMid]);
+    if ($classId && in_array($checkMid, array_map('intval', array_column($bookings, 'Member_id')), true)) {
+        $ins = $db->prepare("INSERT IGNORE INTO attendance (Class_id, Member_id, CheckedInAt) VALUES (?, ?, NOW())");
+        $ins->execute([$classId, $checkMid]);
+        flash_set('success', 'Member checked in.');
+    } else {
+        flash_set('error', 'That member is not booked into one of your classes.');
+    }
 
-    flash_set('success', 'Member checked in.');
-    header("Location: attendance.php?class_id=$cid");
+    header("Location: attendance.php?class_id=$classId");
     exit;
 }
 
@@ -103,6 +115,7 @@ page_nav();
           <td>
             <?php if (!$bk['CheckedInAt']): ?>
             <form method="post" class="d-inline">
+              <?= csrf_field() ?>
               <input type="hidden" name="class_id" value="<?= (int)$classId ?>">
               <input type="hidden" name="checkin_member_id" value="<?= (int)$bk['Member_id'] ?>">
               <button class="btn btn-sm btn-success">Check In</button>

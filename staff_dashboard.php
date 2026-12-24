@@ -10,7 +10,7 @@ $role  = $staff['role'];
 
 // Quick stats for the dashboard
 $totalMembers  = (int)$db->query("SELECT COUNT(*) FROM member")->fetchColumn();
-$activeMembers = (int)$db->query("SELECT COUNT(DISTINCT Member_id) FROM membership WHERE Active = 1")->fetchColumn();
+$activeMembers = (int)$db->query("SELECT COUNT(DISTINCT Member_id) FROM membership WHERE Active = 1 AND EndDate >= CURDATE()")->fetchColumn();
 $totalClasses  = (int)$db->query("SELECT COUNT(*) FROM class WHERE StartsAt >= NOW()")->fetchColumn();
 $todayBookings = (int)$db->query("SELECT COUNT(*) FROM booking WHERE Status = 'booked' AND BookedAt >= CURDATE()")->fetchColumn();
 

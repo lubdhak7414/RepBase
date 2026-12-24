@@ -26,29 +26,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt = $db->prepare("SELECT * FROM plan WHERE Plan_id = ?");
     $stmt->execute([$planId]);
     $plan = $stmt->fetch();
+    $method = $_POST['method'] ?? 'card';
     if (!$plan) {
         $error = 'Invalid plan selected.';
+    } elseif (!in_array($method, ['card', 'cash', 'bank_transfer'], true)) {
+        $error = 'Invalid payment method.';
+    } elseif (!is_string($_POST['pay_token'] ?? null)
+        || !hash_equals($_SESSION['pay_token'] ?? '', $_POST['pay_token'])
+        || empty($_SESSION['pay_token'])) {
+        // The session is locked per request, so a second submit finds the token used
+        flash_set('warning', 'That payment form was already submitted. Check your payment history before paying again.');
+        header('Location: my_account.php');
+        exit;
     } else {
-        // Deactivate existing memberships
-        $upd = $db->prepare("UPDATE membership SET Active = 0 WHERE Member_id = ?");
-        $upd->execute([$mid]);
-        // Create new membership
-        $dur = (int)$plan['DurationDays'];
-        $ins = $db->prepare("INSERT INTO membership (Member_id, Plan_id, StartDate, EndDate, Active)
-            VALUES (?, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY), 1)");
-        $ins->execute([$mid, $planId, $dur]);
-        $newMsId = (int)$db->lastInsertId();
-        // Record payment
-        $amount = $plan['PriceMonthly'];
-        $method = $_POST['method'] ?? 'card';
-        $pay = $db->prepare("INSERT INTO payment (Member_id, Membership_id, Amount, PaidAt, Method)
-            VALUES (?, ?, ?, NOW(), ?)");
-        $pay->execute([$mid, $newMsId, $amount, $method]);
+        unset($_SESSION['pay_token']);
+        try {
+            $db->beginTransaction();
+            // Deactivate existing memberships
+            $upd = $db->prepare("UPDATE membership SET Active = 0 WHERE Member_id = ?");
+            $upd->execute([$mid]);
+            // Create new membership
+            $dur = (int)$plan['DurationDays'];
+            $ins = $db->prepare("INSERT INTO membership (Member_id, Plan_id, StartDate, EndDate, Active)
+                VALUES (?, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL ? DAY), 1)");
+            $ins->execute([$mid, $planId, $dur]);
+            $newMsId = (int)$db->lastInsertId();
+            // Record payment
+            $pay = $db->prepare("INSERT INTO payment (Member_id, Membership_id, Amount, PaidAt, Method)
+                VALUES (?, ?, ?, NOW(), ?)");
+            $pay->execute([$mid, $newMsId, plan_total($plan), $method]);
+            $db->commit();
+        } catch (\Exception $e) {
+            $db->rollBack();
+            flash_set('error', 'Membership update failed. Please try again.');
+            header('Location: membership.php');
+            exit;
+        }
         flash_set('success', 'Membership updated to ' . $plan['Name'] . '!');
         header('Location: my_account.php');
         exit;
     }
 }
+
+$_SESSION['pay_token'] ??= bin2hex(random_bytes(16));
 
 page_head('Change Membership');
 page_nav();
@@ -67,7 +87,10 @@ page_nav();
     <div class="alert alert-danger"><?= e($error) ?></div>
   <?php endif; ?>
 
-  <form method="post" class="card p-4 shadow-sm">
+  <form method="post" class="card p-4 shadow-sm"
+        onsubmit="this.querySelector('[type=submit]').disabled = true">
+    <?= csrf_field() ?>
+    <input type="hidden" name="pay_token" value="<?= e($_SESSION['pay_token']) ?>">
     <div class="mb-3">
       <label class="form-label">Select Plan</label>
       <div class="row g-3">
@@ -86,7 +109,7 @@ page_nav();
                 </label>
               </div>
               <p class="mb-0 mt-1">$<?= number_format((float)$p['PriceMonthly'], 2) ?>/month</p>
-              <p class="mb-0 text-muted small"><?= (int)$p['DurationDays'] ?> days</p>
+              <p class="mb-0 text-muted small"><?= (int)$p['DurationDays'] ?> days &middot; $<?= number_format(plan_total($p), 2) ?> due now</p>
             </div>
           </div>
         </div>

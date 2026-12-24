@@ -76,16 +76,17 @@ page_nav();
             <p><strong>Valid until:</strong> <?= e($activeMembership['EndDate']) ?></p>
             <?php
             $daysLeft = (int)ceil((strtotime($activeMembership['EndDate']) - time()) / 86400);
+            $expired  = $activeMembership['EndDate'] < date('Y-m-d');
             $badgeCls = $daysLeft <= 7 ? 'bg-danger' : ($daysLeft <= 14 ? 'bg-warning text-dark' : 'bg-success');
             ?>
-            <span class="badge <?= $badgeCls ?>"><?= $daysLeft ?> days left</span>
+            <span class="badge <?= $badgeCls ?>"><?= $expired ? 'Expired' : $daysLeft . ' days left' ?></span>
           <?php else: ?>
             <p class="text-muted">No active membership.</p>
           <?php endif; ?>
           <a href="membership.php" class="btn btn-sm btn-outline-primary mt-2">
             <?= $activeMembership ? 'Change Plan' : 'Get a Membership' ?>
           </a>
-          <?php if ($activeMembership): ?>
+          <?php if ($activeMembership && !$expired): ?>
           <a href="freeze_membership.php" class="btn btn-sm btn-outline-secondary mt-2">
             Pause Membership
           </a>
@@ -146,7 +147,7 @@ page_nav();
                     <?php endif; ?>
                   </td>
                   <td>
-                    <?php if ($bk['Status'] !== 'cancelled'): ?>
+                    <?php if ($bk['Status'] !== 'cancelled' && !$isPast): ?>
                     <a href="cancel_booking.php?id=<?= (int)$bk['Booking_id'] ?>"
                        class="btn btn-sm btn-outline-danger">Cancel</a>
                     <?php endif; ?>

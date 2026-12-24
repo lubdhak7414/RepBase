@@ -30,7 +30,7 @@ if (!$class) {
 }
 
 // Check already booked
-$stmt = $db->prepare("SELECT Status FROM booking WHERE Class_id = ? AND Member_id = ?");
+$stmt = $db->prepare("SELECT Status FROM booking WHERE Class_id = ? AND Member_id = ? AND Status <> 'cancelled'");
 $stmt->execute([$classId, $mid]);
 $existing = $stmt->fetch();
 
@@ -42,36 +42,9 @@ $capacity  = (int)$class['Capacity'];
 $remaining = $capacity - $bookedCount;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if ($existing) {
-        flash_set('error', 'You already have a booking for this class.');
-    } else {
-        try {
-            $db->beginTransaction();
-
-            // Re-check capacity inside transaction
-            $stmt = $db->prepare("SELECT COUNT(*) FROM booking WHERE Class_id = ? AND Status = 'booked'");
-            $stmt->execute([$classId]);
-            $currentCount = (int)$stmt->fetchColumn();
-
-            if ($currentCount < $capacity) {
-                $ins = $db->prepare("INSERT INTO booking (Class_id, Member_id, BookedAt, Status) VALUES (?, ?, NOW(), 'booked')");
-                $ins->execute([$classId, $mid]);
-                $db->commit();
-                flash_set('success', 'Class booked successfully!');
-            } else {
-                $ins = $db->prepare("INSERT INTO booking (Class_id, Member_id, BookedAt, Status) VALUES (?, ?, NOW(), 'waitlisted')");
-                $ins->execute([$classId, $mid]);
-                $db->commit();
-                flash_set('success', 'Class is full — added to waitlist.');
-            }
-        } catch (\Exception $e) {
-            $db->rollBack();
-            flash_set('error', 'Booking failed. Please try again.');
-        }
-        header('Location: my_account.php');
-        exit;
-    }
-    header('Location: book_class.php?id=' . $classId);
+    [$type, $msg] = book_spot($db, $classId, $mid);
+    flash_set($type, $msg);
+    header('Location: my_account.php');
     exit;
 }
 
@@ -98,12 +71,14 @@ page_nav();
     </div>
   <?php elseif ($remaining > 0): ?>
     <form method="post">
+      <?= csrf_field() ?>
       <button type="submit" class="btn btn-primary">Confirm Booking</button>
       <a href="index.php" class="btn btn-outline-secondary ms-2">Cancel</a>
     </form>
   <?php else: ?>
     <p class="text-muted">This class is currently full.</p>
     <form method="post">
+      <?= csrf_field() ?>
       <button type="submit" class="btn btn-warning">Join Waitlist</button>
       <a href="index.php" class="btn btn-outline-secondary ms-2">Back</a>
     </form>

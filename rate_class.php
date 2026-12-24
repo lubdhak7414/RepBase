@@ -119,6 +119,7 @@ page_nav();
       <?php endif; ?>
 
       <form method="post">
+        <?= csrf_field() ?>
         <div class="mb-4">
           <label class="form-label fw-semibold">Your Rating</label>
           <div class="d-flex gap-3">
